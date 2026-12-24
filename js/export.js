@@ -1,0 +1,75 @@
+/* Map export: composes the live map plus title, legend, grid, table and credits at print resolution. */
+{
+  const { L, esc } = CW, S = CW.S, GD = Geodesy, M = 'EPSG:3857';
+  const PAGE = { a4: [297, 210], a3: [420, 297], sq: [200, 200], hd: [338.67, 190.5] };
+  const plain = h => { const d = new DOMParser().parseFromString(String(h), 'text/html'); return d.body.textContent; };
+  const credits = () => { const out = new Set(); CW.map.ol.getLayers().getArray().filter(l => l.getVisible() && l.getSource).forEach(l => { const s = l.getSource(), a = s && s.getAttributions && s.getAttributions(); if (a) { let v = a; try { v = typeof a === 'function' ? a({}) : a; } catch (e) { v = []; } [].concat(v || []).forEach(x => x && out.add(plain(x))); } });
+    if (S.set.base === 'offline') out.add('Natural Earth, CBS, GeoNames (CC BY 4.0)'); if (S.set.ovl.reserves) out.add(L('גבולות: רשות הטבע והגנים, 11.1.2026', 'Boundaries: Israel Nature and Parks Authority, 11 Jan 2026')); S.layers.filter(l => l.visible).forEach(l => out.add(l.name)); return [...out]; };
+  const F = (w, s) => `${w} ${s}px "IBM Plex Sans Hebrew", Arial, sans-serif`;
+  const he = t => /[\u0590-\u05ff]/.test(t);
+  function text(c, t, x, y, al, max) { t = String(t); c.direction = he(t) ? 'rtl' : 'ltr'; c.textAlign = al; if (max) { while (t.length > 2 && c.measureText(t).width > max) t = t.slice(0, -2) + '…'; } c.fillText(t, x, y); }
+
+  async function compose(o, dpiOverride) {
+    const map = CW.map.ol, view = map.getView(), keep = { size: map.getSize(), c: view.getCenter(), r: view.getResolution(), pr: map.pixelRatio_ }, el = map.getTargetElement();
+    const K = 1.25, dpi = dpiOverride || +o.dpi, ratio = dpi / 96 / K, mm = o.size === 'custom' ? [o.w / o.dpi * 25.4, o.h / o.dpi * 25.4] : PAGE[o.size].slice(); if (o.size !== 'custom' && o.orient === 'portrait' && mm[0] > mm[1]) mm.reverse();
+    const W = Math.round(mm[0] / 25.4 * 96 * K), H = Math.round(mm[1] / 25.4 * 96 * K);
+    if (W * ratio > 16000 || H * ratio > 16000 || W * H * ratio * ratio > 12e7) throw new Error(L('התמונה גדולה מדי לדפדפן. הקטן את הרזולוציה.', 'The image is too large for the browser. Lower the resolution.'));
+    const P = 18, top = o.title ? 58 : P, credH = 26, pts = o.scope === 'sel' && S.sel.size ? S.points.filter(p => p.lon != null && S.sel.has(p.id)) : S.points.filter(p => p.lon != null);
+    const rows = o.table ? pts : [], rh = 20, cols = W > 900 ? 2 : 1, maxR = Math.floor((H * .42) / rh) * cols, shown = rows.slice(0, maxR), tabH = shown.length ? (Math.ceil(shown.length / cols) + 1) * rh + 16 + (rows.length > shown.length ? 18 : 0) : 0;
+    const fw = W - 2 * P, fh = H - top - credH - tabH - 8; if (fh < 120) throw new Error(L('אין די מקום למפה. בחר דף גדול יותר או בטל את הטבלה.', 'Not enough room for the map. Pick a larger page or drop the table.'));
+    let ext; const cur = view.calculateExtent(keep.size), vp = CW.map.freeBox();
+    if (o.extent === 'view') ext = ol.proj.transformExtent(vp, 'EPSG:4326', M); else if (o.extent === 'box') { const b = String(o.box).split(/[,\s]+/).map(Number); if (b.length !== 4 || b.some(v => !isFinite(v)) || b[0] >= b[2] || b[1] >= b[3]) throw new Error(L('תחום: מערב, דרום, מזרח, צפון במעלות', 'Extent: west, south, east, north in degrees')); ext = ol.proj.transformExtent(b, 'EPSG:4326', M); }
+    else { const v = o.extent === 'sel' ? pts.filter(p => S.sel.has(p.id)) : pts; if (!v.length) throw new Error(L('אין נקודות בתחום שנבחר', 'No points in the chosen extent')); ext = ol.extent.boundingExtent(v.map(p => ol.proj.fromLonLat([p.lon, p.lat]))); const m = Math.max(ol.extent.getWidth(ext), ol.extent.getHeight(ext)) * .12 || 900; ext = ol.extent.buffer(ext, m); }
+    let fails = 0; const onErr = () => { fails++; }, srcs = map.getLayers().getArray().filter(l => l.getVisible() && l.getSource).map(l => l.getSource()).filter(Boolean); srcs.forEach(s => { s.on('tileloaderror', onErr); s.on('imageloaderror', onErr); });
+    const lay = CW.map.layersOf, vis = [lay.pLayer.getVisible(), lay.cLayer.getVisible(), lay.pinL.getVisible()];
+    document.body.classList.add('exporting'); let shot, extent, res;
+    try {
+      CW.map.labelOverride = { name: o.lname, id: o.lid, coord: o.lcoord }; if (!o.cluster) { lay.pLayer.setVisible(true); lay.cLayer.setVisible(false); } lay.pinL.setVisible(!S.points.length && !!S.pin);
+      const own = o.scope === 'sel' && S.sel.size ? lay.pLayer.getStyle() : null; if (own) lay.pLayer.setStyle(f => S.sel.has(f.get('p').id) ? own(f) : null);
+      const selKeep = S.sel, actKeep = S.active; S.sel = o.scope === 'sel' ? S.sel : new Set(); S.active = null;
+      map.pixelRatio_ = ratio; map.setSize([fw, fh]); view.setCenter(ol.extent.getCenter(ext)); view.setResolution(Math.max(ol.extent.getWidth(ext) / fw, ol.extent.getHeight(ext) / fh)); res = view.getResolution(); extent = view.calculateExtent([fw, fh]);
+      CW.map.colors('light'); await CW.sleep(30); CW.map.graticule(o.grid, extent, res, lay.gridL.getSource(), 12, true); lay.pLayer.changed();
+      await new Promise((r, j) => { const t = setTimeout(() => j(new Error(L('שכבה אחת או יותר לא נטענה בזמן', 'One or more layers did not load in time'))), 45000); map.once('rendercomplete', () => { clearTimeout(t); r(); }); map.render(); });
+      shot = document.createElement('canvas'); shot.width = Math.round(fw * ratio); shot.height = Math.round(fh * ratio); const c = shot.getContext('2d'); c.fillStyle = getComputedStyle(el).backgroundColor; c.fillRect(0, 0, shot.width, shot.height);
+      el.querySelectorAll('.ol-layer canvas, canvas.ol-layer').forEach(v => { if (!v.width) return; const op = v.parentNode.style.opacity || v.style.opacity; c.globalAlpha = op === '' ? 1 : +op; const m = /matrix\(([^)]+)\)/.exec(v.style.transform); m ? c.setTransform(...m[1].split(',').map(Number).map((q, i) => q * (i < 4 ? ratio : ratio))) : c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(v, 0, 0); }); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      S.sel = selKeep; S.active = actKeep; if (own) lay.pLayer.setStyle(own);
+    } finally {
+      map.pixelRatio_ = keep.pr; map.setSize(keep.size); map.updateSize(); view.setCenter(keep.c); view.setResolution(keep.r); CW.map.labelOverride = null; [lay.pLayer, lay.cLayer, lay.pinL].forEach((l, i) => l.setVisible(vis[i])); srcs.forEach(s => { s.un('tileloaderror', onErr); s.un('imageloaderror', onErr); }); document.body.classList.remove('exporting'); CW.map.colors(); CW.map.redrawGrid(); lay.pLayer.changed();
+    }
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * ratio); cv.height = Math.round(H * ratio); const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(shot, Math.round(P * ratio), Math.round(top * ratio)); c.scale(ratio, ratio);
+    const rtl = CW.lang === 'he', ink = '#13242e'; c.fillStyle = ink; c.strokeStyle = ink; c.lineWidth = 1; c.strokeRect(P, top, fw, fh);
+    if (o.title) { c.font = F(600, 28); text(c, o.title, rtl ? W - P : P, 39, rtl ? 'right' : 'left', fw); }
+    const box = (x, y, w, h) => { c.fillStyle = 'rgba(255,255,255,.92)'; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); c.fillStyle = ink; };
+    if (o.north) { const x = rtl ? P + 34 : P + fw - 34, y = top + 16; c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.arc(x, y + 26, 27, 0, 7); c.fill(); c.stroke(); c.fillStyle = ink; c.beginPath(); c.moveTo(x, y + 6); c.lineTo(x + 9, y + 34); c.lineTo(x, y + 28); c.closePath(); c.fill(); c.beginPath(); c.moveTo(x, y + 6); c.lineTo(x - 9, y + 34); c.lineTo(x, y + 28); c.closePath(); c.stroke(); c.font = F(700, 13); text(c, 'N', x, y + 47, 'center'); }
+    if (o.scale) { // true ground length at the frame centre
+      const ce = ol.proj.toLonLat(ol.extent.getCenter(extent)), k = GD.inverse(ce, ol.proj.toLonLat([ol.extent.getCenter(extent)[0] + res * 100, ol.extent.getCenter(extent)[1]])).s / 100, m = k * Math.min(220, fw * .3), e = 10 ** Math.floor(Math.log10(m)), v = [5, 2, 1].map(q => q * e).find(q => q <= m), px = v / k, x = rtl ? P + 14 : P + fw - px - 58, y = top + fh - 44;
+      box(x - 6, y - 4, px + 52, 38); for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#fff' : ink; c.fillRect(x + 4 + px * i / 4, y + 4, px / 4, 7); c.strokeRect(x + 4 + px * i / 4, y + 4, px / 4, 7); } c.fillStyle = ink; c.font = F(500, 12); text(c, '0', x + 4, y + 26, 'center'); text(c, v >= 1000 ? v / 1000 + ' km' : v + ' m', x + 4 + px, y + 26, 'center'); }
+    if (o.legend) {
+      const it = []; const g = new Map(); pts.forEach(p => { const s = CW.sty(p), k = [s.color, s.sym].join(); g.set(k, { s, n: (g.get(k) ? g.get(k).n : 0) + 1 }); }); g.forEach(v => it.push({ k: 'pt', ...v, t: L('נקודות', 'Points') + ` (${v.n})` }));
+      if (S.set.ovl.reserves) it.push({ k: 'box', c: 'rgba(34,110,60,.35)', t: L('שמורות וגנים', 'Reserves and parks') }); S.layers.filter(l => l.visible).forEach(l => it.push(l.sat && l.ramp ? { k: 'ramp', r: l.ramp, t: l.name } : l.type === 'vector' ? { k: 'box', c: l.style.color, t: l.name } : l.type === 'raster' && l.nb === 1 ? { k: 'ramp', r: 'viridis', a: l.rng[0], t: l.name } : { k: 'img', t: l.name })); if (o.grid !== 'none') it.push({ k: 'ln', c: o.grid === 'itm' ? '#a8551b' : '#2c6d8c', t: o.grid === 'itm' ? L('רשת ITM (EPSG:2039)', 'ITM grid (EPSG:2039)') : L('רשת WGS84', 'WGS84 grid') });
+      if (it.length) { c.font = F(500, 13); const w = Math.min(330, Math.max(...it.map(i => c.measureText(i.t).width + (i.k === 'ramp' ? 116 : 46)), 90)), h = it.length * 22 + 12, x = rtl ? P + fw - w - 10 : P + 10, y = top + fh - h - 10; box(x, y, w, h);
+        it.forEach((i, n) => { const yy = y + 17 + n * 22, sx = rtl ? x + w - 18 : x + 18; if (i.k === 'pt') { c.fillStyle = i.s.color; c.strokeStyle = '#fff'; c.beginPath(); if (i.s.sym === 'circle') c.arc(sx, yy, 6, 0, 7); else { const N = { square: 4, diamond: 4, triangle: 3, star: 10, cross: 8 }[i.s.sym] || 4, a0 = i.s.sym === 'square' ? Math.PI / 4 : -Math.PI / 2; for (let q = 0; q < N; q++) { const r = i.s.sym === 'star' ? (q % 2 ? 3 : 7.5) : i.s.sym === 'cross' ? (q % 2 ? 1.6 : 7.5) : 7.5; c.lineTo(sx + r * Math.cos(a0 + q * 2 * Math.PI / N), yy + r * Math.sin(a0 + q * 2 * Math.PI / N)); } } c.closePath(); c.fill(); } else if (i.k === 'ramp') { const s = CW.raster.RAMP[i.r], X = rtl ? x + w - 88 : x + 8; for (let q = 0; q < 80; q++) { c.fillStyle = `rgb(${CW.raster.color(i.r, s[0][0] + (s[s.length - 1][0] - s[0][0]) * q / 79).join()})`; c.fillRect(X + q, yy - 6, 1.2, 10); } c.fillStyle = ink; c.font = F(400, 9); const a = i.a || [s[0][0], s[s.length - 1][0]]; text(c, (+a[0]).toPrecision(2), X, yy + 12, 'left'); text(c, (+a[1]).toPrecision(2), X + 80, yy + 12, 'right'); c.font = F(500, 13); } else if (i.k === 'ln') { c.strokeStyle = i.c; c.lineWidth = 1.6; c.beginPath(); c.moveTo(sx - 9, yy); c.lineTo(sx + 9, yy); c.stroke(); } else if (i.k === 'box') { c.fillStyle = i.c; c.fillRect(sx - 8, yy - 6, 16, 12); }
+          c.strokeStyle = ink; c.lineWidth = 1; c.fillStyle = ink; const o1 = i.k === 'ramp' ? 98 : 34; text(c, i.t, rtl ? x + w - o1 : x + o1, yy + 5, rtl ? 'right' : 'left', w - o1 - 6); }); }
+    }
+    let y = top + fh + 8;
+    if (shown.length) { const cw = fw / cols, cs = o.tcrs || o.lcoord || '2039', per = Math.ceil(shown.length / cols), lb = { dd: 'Latitude, Longitude (WGS84)', dms: 'WGS84 DMS', 2039: 'Easting, Northing (EPSG:2039)', 6991: 'Easting, Northing (EPSG:6991)' }[cs];
+      for (let k = 0; k < cols; k++) { const x = rtl ? P + fw - (k + 1) * cw : P + k * cw, A = f => rtl ? x + cw - f * cw - 6 : x + f * cw + 6, al = rtl ? 'right' : 'left'; if (!shown[k * per]) break; c.font = F(600, 12.5); c.fillStyle = '#e8eef0'; c.fillRect(x, y, cw - (cols > 1 ? 6 : 0), rh); c.fillStyle = ink; text(c, L('מס׳', 'ID'), A(0), y + 14, al); text(c, L('שם', 'Name'), A(.12), y + 14, al); text(c, lb, A(.5), y + 14, al, cw * .48);
+        c.font = F(400, 12.5); shown.slice(k * per, (k + 1) * per).forEach((p, i) => { const yy = y + rh * (i + 1) + 14; text(c, p.pid, A(0), yy, al, cw * .11); text(c, p.name, A(.12), yy, al, cw * .36); text(c, CW.labelOf(p, { coord: cs }), A(.5), yy, al, cw * .48); c.fillStyle = '#d5dde0'; c.fillRect(x, yy + 5, cw - (cols > 1 ? 6 : 0), .7); c.fillStyle = ink; }); }
+      y += (per + 1) * rh + 6; if (rows.length > shown.length) { c.font = F(500, 12); text(c, L(`מוצגות ${shown.length} מתוך ${rows.length} נקודות`, `Showing ${shown.length} of ${rows.length} points`), rtl ? W - P : P, y + 10, rtl ? 'right' : 'left'); } }
+    c.font = F(400, 10.5); c.fillStyle = '#44545d'; text(c, [...credits(), 'EPSG:3857', new Date().toLocaleDateString(rtl ? 'he-IL' : 'en-GB')].join(' | '), rtl ? W - P : P, H - 10, rtl ? 'right' : 'left', fw);
+    const r = res / ratio, wld = [r, 0, 0, -r, extent[0] - Math.round(P * ratio) * r + r / 2, extent[3] + Math.round(top * ratio) * r - r / 2].map(v => v.toFixed(10)).join('\n');
+    return { cv, wld, mm, fails, truncated: rows.length - shown.length };
+  }
+  const PRJ = 'PROJCS["WGS 84 / Pseudo-Mercator",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Mercator_1SP"],PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["metre",1],EXTENSION["PROJ4","+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs"],AUTHORITY["EPSG","3857"]]';
+  const blob = (cv, t, q) => new Promise((r, j) => { try { cv.toBlob(b => b ? r(b) : j(new Error('canvas')), t, q); } catch (e) { j(new Error(L('שכבה חיצונית חוסמת ייצוא (CORS). כבה אותה ונסה שוב.', 'An external layer blocks export (CORS). Hide it and try again.'))); } });
+  CW.mapExport = async (o, kind) => {
+    const r = await compose(o, kind === 'preview' ? Math.min(96, +o.dpi) : 0);
+    if (r.fails) { const ok = await CW.ask(L('המפה אינה שלמה', 'The map is incomplete'), `<p>${esc(L(`${r.fails} אריחים או תמונות לא נטענו, ולכן יחסר מידע במפה.`, `${r.fails} tiles or images failed to load, so the map has gaps.`))}</p>`, [{ t: L('בטל', 'Cancel'), v: false }, { t: L('המשך בכל זאת', 'Continue anyway'), v: true }]); if (!ok) return null; }
+    if (kind === 'preview') return { url: URL.createObjectURL(await blob(r.cv, 'image/png')), w: r.cv.width, h: r.cv.height };
+    const base = (o.title || 'map').trim().replace(/\s+/g, '_').slice(0, 60);
+    if (kind === 'pdf') { await CW.lib('jspdf'); const land = r.mm[0] >= r.mm[1], d = new jspdf.jsPDF({ orientation: land ? 'l' : 'p', unit: 'mm', format: r.mm }); d.addImage(r.cv.toDataURL('image/jpeg', .93), 'JPEG', 0, 0, r.mm[0], r.mm[1]); return CW.save(base + '.pdf', d.output('blob')); }
+    const png = await blob(r.cv, 'image/png'); if (kind === 'world') return CW.save(base + '.zip', await CW.zip([{ name: base + '.png', data: png }, { name: base + '.pgw', data: r.wld }, { name: base + '.prj', data: PRJ }]));
+    return CW.save(base + '.png', png);
+  };
+  CW.mapCompose = compose;
+}
