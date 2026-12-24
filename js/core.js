@@ -6,7 +6,7 @@ const CW = window.CW = {
   uid: () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
   sleep: ms => new Promise(r => setTimeout(r, ms)),
   hosted: !document.documentElement.dataset.standalone,
-  build: '2026-12-24.9', // shown in the opening message and the Save tab; raise it with every release
+  site: 'https://geose.github.io/coordinate-workbench/', build: '2026-12-24.10', // shown in the opening message and the Save tab; raise it with every release
   net: null, bus: new EventTarget(),
   emit: (n, d) => CW.bus.dispatchEvent(new CustomEvent(n, { detail: d })),
   on: (n, f) => CW.bus.addEventListener(n, e => f(e.detail))

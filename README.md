@@ -47,3 +47,7 @@ To run locally: `python -m http.server`, then open `http://localhost:8000`.
 ## Libraries
 
 OpenLayers (BSD-2), proj4js (MIT), GeographicLib (MIT), geotiff.js (MIT), shpjs (MIT), SheetJS CE (Apache-2.0), jsPDF (MIT).
+
+## License
+
+The code in this repository is under the MIT license (`LICENSE`). It does not cover the libraries in `vendor/`, the data in `data/`, or the online services: each keeps its own terms, listed above.

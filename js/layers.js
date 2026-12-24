@@ -28,7 +28,7 @@
     l.ol = new ol.layer.Image({ source: new ol.source.ImageStatic({ url: p.canvas.toDataURL(), projection: r.crs, imageExtent: r.bbox, interpolate: false }) }); add(l); if (!keep) CW.map.fitExt(ol.proj.transformExtent(r.bbox, r.crs, M)); return l;
   }
   // ---- services ----
-  const needNet = () => { if (!CW.net) throw new Error(L('אין גישה לרשת חיצונית בתצוגה הזו. הורד את הגרסה המלאה מלשונית השמירה.', 'External services are blocked in this view. Download the full version from the Save tab.')); };
+  const needNet = () => { if (!CW.net) throw new Error(L('אין גישה לרשת חיצונית בתצוגה הזו. פתח את הגרסה המלאה מלשונית השמירה.', 'External services are blocked in this view. Open the full version from the Save tab.')); };
   async function service(kind, url, o = {}) {
     needNet(); url = url.trim(); if (!/^https:\/\//i.test(url)) throw new Error(L('נדרשת כתובת https', 'An https address is required'));
     if (kind === 'cog') return addRaster(decodeURIComponent(url.split('/').pop().split('?')[0]), url);
