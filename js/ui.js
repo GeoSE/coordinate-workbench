@@ -192,7 +192,7 @@
     ${S.layers.some(l => l.type === 'vector' || l.r) ? `<h3>${L('ניתוח מרחבי', 'Spatial analysis')}</h3>${anForm()}` : ''}`;
   }
   const grad = r => { const s = CW.raster.RAMP[r], a = s[0][0], b = s[s.length - 1][0]; return `background:linear-gradient(to right,${s.map(q => `rgb(${q.slice(1).join()}) ${100 * (q[0] - a) / (b - a)}%`).join()})`; }, rampHtml = r => { const s = CW.raster.RAMP[r]; return `<div class="ramp" style="${grad(r)}"></div><div class="rl"><span>${s[0][0]}</span><span>${s[s.length - 1][0]}</span></div>`; };
-  const siteLink = () => `<a class="btn site" href="${CW.site}" target="_blank" rel="noopener">${L('פתח את הגרסה המלאה', 'Open the full version')}</a>`;
+  const siteLink = t => `<a class="btn site" href="${CW.site}" target="_blank" rel="noopener">${t || L('פתח את הגרסה המלאה', 'Open the full version')}</a>`;
   const INFO = i => i === '@local' ? L('קובץ מקומי', 'Local file') : i === '@geod' ? L('מעגלים גאודטיים', 'Geodesic circles') : i || '';
   const an = { l: '', op: '', r: 100, lab: '' };
   function anForm() {
@@ -396,7 +396,7 @@
   }
   CW.on('mapclick', () => { force = true; });
   const cardSync = () => { const p = CW.cur(), k = keyOf(p); if (force && p) cardOn = true; else if (k !== cardKey) cardOn = !!p && !small() && CW.map.mode() === 'pin'; force = false; cardKey = k; card(); };
-  function applyLang() { const h = document.documentElement; h.lang = CW.lang; h.dir = CW.lang === 'he' ? 'rtl' : 'ltr'; $('#bLang').textContent = CW.lang === 'he' ? 'English' : 'עברית'; [['#bUndo', L('בטל', 'Undo')], ['#bRedo', L('בצע שוב', 'Redo')], ['#bTheme', L('בהיר / כהה', 'Light / dark')]].forEach(([q, t]) => { $(q).title = t; $(q).setAttribute('aria-label', t); }); fullBtn(); bar(); render(); card(); routeBar(); CW.map.sync(); CW.map.colors(); swipe(!$('#swipe').hidden); setTimeout(() => CW.map.ol.updateSize(), 30); }
+  function applyLang() { const h = document.documentElement; h.lang = CW.lang; h.dir = CW.lang === 'he' ? 'rtl' : 'ltr'; $('#bLang').innerHTML = CW.lang === 'he' ? '<span class="lg">English</span><span class="sm">EN</span>' : '<span class="lg">עברית</span><span class="sm">עב</span>'; $('#bLang').setAttribute('aria-label', CW.lang === 'he' ? 'English' : 'עברית'); const f = $('#bSite'); f.hidden = !CW.hosted; f.href = CW.site; f.innerHTML = `<span class="lg">${L('לגרסה המלאה', 'Full version')} ↗</span><span class="sm">${L('גרסה מלאה', 'Full version')} ↗</span>`; [['#bUndo', L('בטל', 'Undo')], ['#bRedo', L('בצע שוב', 'Redo')], ['#bTheme', L('בהיר / כהה', 'Light / dark')]].forEach(([q, t]) => { $(q).title = t; $(q).setAttribute('aria-label', t); }); fullBtn(); bar(); render(); card(); routeBar(); CW.map.sync(); CW.map.colors(); swipe(!$('#swipe').hidden); setTimeout(() => CW.map.ol.updateSize(), 30); }
   function fullBtn() {
     const on = document.body.classList.contains('full'), b = $('#bFull'); b.setAttribute('aria-pressed', on);
     b.innerHTML = ic(on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>') + (on ? L('הקטן מפה', 'Shrink map') : L('הגדל מפה', 'Enlarge map'));
@@ -542,11 +542,15 @@
   addEventListener('pageshow', e => { if (e.persisted) newVisit(); });
   new ResizeObserver(() => { const z = !innerWidth || !innerHeight || !document.documentElement.clientHeight; if (shrunk && !z && CW.hosted) newVisit(); shrunk = z; }).observe(document.documentElement);
 
-  // Shown when the hosted page opens: online services are blocked there
+  // Opening message: the hosted page is a lite version, the downloaded file is a full local copy. The website shows none.
   async function partialNotice() {
-    if (!CW.hosted || $('#dlg').open) return; const prev = PREV, n = prev ? prev.points.length : 0;
-    const go = await CW.ask(L('זו גרסה חלקית', 'This is a partial version'), `<p>${L('כאן עובדים המרת קואורדינטות, נקודות, שכבות מקובץ, מדידות וייצוא, על המפה המובנית.', 'Coordinate conversion, points, layers from files, measurements and export work here, on the built-in map.')}</p><p>${L('<b>לא זמינים כאן:</b> מפות רקע מקוונות, Sentinel-2, גובה, NDVI ו-NDWI, חתך גבהים ממודל מקוון, שירותי GIS והמיקום שלי.', '<b>Not available here:</b> online base maps, Sentinel-2, elevation, NDVI and NDWI, elevation profiles from the online model, GIS services and My location.')}</p><p>${L('<b>לעבודה מלאה</b> פתח את האתר. הוא חינמי, בלי הרשמה, ומתאים למחשב ולטלפון.', '<b>For full use</b> open the website. It is free, needs no sign-up, and works on computers and phones.')}</p><p style="margin-block:12px">${siteLink()}</p><p class="mut">${L('בכל כניסה הכלי נפתח מאופס.', 'The tool opens clean on every visit.')} ${L('גרסה', 'Version')} <bdi>${CW.build}</bdi>.${prev ? ' ' + L('אפשר לשחזר את העבודה מהפעם הקודמת', 'You can restore the work from last time') + (n ? L(` (${n} נקודות)`, ` (${n} points)`) : '') + '.' : ''}</p>`, [{ t: L('המשך כאן', 'Continue here'), v: 'go' }, ...(prev ? [{ t: L('שחזר עבודה קודמת', 'Restore previous work'), v: 'prev' }] : [])]);
-    if (go === 'prev') run(A.prevopen);
+    if (!(CW.hosted || CW.localCopy) || $('#dlg').open) return;
+    const [title, a, b, link] = CW.hosted
+      ? [L('גרסה רזה להמרת קואורדינטות', 'Lite coordinate converter'), L('המרה בין ITM ל-WGS84, נקודות, שכבות מקובץ, מדידה וייצוא.', 'ITM and WGS84 conversion, points, file layers, measuring and export.'), L('בגרסה המלאה, החינמית: גם מפות רקע, תצלומי לוויין, גבהים ו-NDVI.', 'The free full version adds basemaps, satellite imagery, elevation and NDVI.'), siteLink()]
+      : [L('עותק מקומי', 'Local copy'), L('כל הכלים זמינים כאן. מפות רקע, תצלומי לוויין וגבהים דורשים אינטרנט.', 'All tools are available here. Basemaps, satellite imagery and elevation need internet.'), L('הגרסה העדכנית נמצאת תמיד באתר.', 'The latest version is always on the website.'), siteLink(L('פתח את האתר', 'Open the website'))];
+    const p = CW.ask(title, `<p>${a}</p><p>${b}</p>`, [{ t: L('המשך כאן', 'Continue here'), v: 'go' }]);
+    const row = $('#dlg .row.end'); row.insertAdjacentHTML('afterbegin', link); row.querySelector('a').focus();
+    await p;
   }
 
   (async () => {

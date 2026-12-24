@@ -64,6 +64,8 @@ td.err{color:var(--bad)}td.warn{color:var(--warn)}
 .prof{border-top:1px solid var(--line);padding:9px 0}.prof .t{color:var(--muted);font-size:13.5px}.prof .v{font-size:17px;font-weight:600;overflow-wrap:anywhere}.prof .s{font-size:13px;color:var(--muted)}.prof.nd .v{font-weight:400;font-size:15px;color:var(--muted)}
 .ly{border-top:1px solid var(--line);padding:9px 0}.ly .hd{display:flex;gap:6px;align-items:center}.ly .hd b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ly .hd button{border:0;background:none;min-width:34px;min-height:36px;cursor:pointer;font-size:16px;border-radius:6px}
 .scene{display:block;width:100%;text-align:start;border:0;border-top:1px solid var(--line);background:none;padding:9px 6px;cursor:pointer}.scene[aria-pressed=true]{background:var(--soft)}.scene b{font-weight:600}.scene small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#bSite{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);border-color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}#bSite[hidden],header .sm{display:none}#bSite:hover{background:var(--soft)}
+@media (max-width:760px){header .lg{display:none}header .sm{display:inline}#bSite{font-size:13px}header h1{font-size:12px!important;line-height:1.2;white-space:normal!important;min-width:0}header .ic{width:36px;min-width:0;padding:6px 7px;flex:none}#bSite,#bLang{flex:none;padding-inline:7px!important}#dlg a.site,#dlg a.site~button{padding-inline:11px;font-size:14px;white-space:nowrap}}
 a.site{display:inline-block;background:var(--accent);color:var(--onacc);border:1px solid var(--accent);border-radius:6px;padding:8px 16px;font-weight:600;text-decoration:none;min-height:40px}
 .links{display:flex;flex-wrap:wrap;gap:6px}.links a{border:1px solid var(--line);border-radius:6px;padding:8px 12px;color:inherit;text-decoration:none;font-size:14px}.links a:hover{border-color:var(--accent)}
 a{color:var(--accent)}
@@ -109,6 +111,7 @@ input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textare
 <button class="ic" data-a="undo" id="bUndo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
 <button class="ic" data-a="redo" id="bRedo"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></button>
 <button class="ic" data-a="theme" id="bTheme"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg></button>
+<a class="btn" id="bSite" target="_blank" rel="noopener" hidden></a>
 <button class="btn" data-a="lang" id="bLang">English</button></header>
 <div id="side"><nav id="rail" role="tablist"></nav><section id="panel" role="tabpanel" tabindex="-1"></section></div>
 <main id="stage"><div id="map"></div><div id="bar"></div><div id="menu" hidden></div><div id="hint" hidden></div><div id="rbar" hidden></div><div id="dock" hidden></div><button id="bFull" data-a="full_map"></button><button id="cur" class="num" data-a="cursys" hidden></button><div id="swipe" hidden><i>↔</i></div><span class="swl" id="swA" hidden></span><span class="swl" id="swB" hidden></span></main>
